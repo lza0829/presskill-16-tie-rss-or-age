@@ -1,0 +1,123 @@
+[PASS] (预检) 后端健康
+        http=200 body={'产品': '压杀', '状态': '正常'}
+[PASS] (预检) 候选接口每行带启动时刻 started_at（前端启动时刻列的数据源）
+        字段=['alive', 'group_id', 'id', 'name', 'node_id', 'oom_score', 'protected', 'rss_mb', 'started_at', '受护', '可杀']
+[PASS] (预检) 压规可读且主排序键为 oom_score
+        {"压规": {"id": 1, "trigger_score": 85.0, "sort_key": "oom_score", "tie_break": "started_at", "allow_kill": "是", "throttle_only": "否", "frozen": "否"}}
+[PASS] (基线) 写入基线压规（oom_score/rss/允许处决/非仅限流/解冻）
+        http=200 resp={'压规': {'id': 1, 'trigger_score': 85.0, 'sort_key': 'oom_score', 'tie_break': 'rss', 'allow_kill': '是', 'throttle_only': '否', 'frozen': '否'}}
+[PASS] (rss) 压规旁读切换听法=rss，主排序键仍 oom_score
+        http=200 压规={'id': 1, 'trigger_score': 85.0, 'sort_key': 'oom_score', 'tie_break': 'rss', 'allow_kill': '是', 'throttle_only': '否', 'frozen': '否'}
+[PASS] (rss) 连续刷新候选两帧：顺序与首位口径完全一致（不得翻听）
+        帧1首位=对拍-RSS听-大RSS晚启；帧2首位=对拍-RSS听-大RSS晚启；两帧id序列相等=True
+[PASS] (rss) API 全序 == 独立参考排序（候选页/后端同一口径）
+        参考序id=[7, 8, 1, 5, 2, 3, 4]
+API序id =[7, 8, 1, 5, 2, 3, 4]
+[PASS] (rss) 同分对首位 == 所听打破规则推出的首位（核心对拍）
+        API 同分对序=['对拍-RSS听-大RSS晚启', '对拍-RSS听-小RSS早启']；按「听 RSS（同分 RSS 更大者居首）」推出首位=对拍-RSS听-大RSS晚启
+[PASS] (rss) 候选页全局首位即该同分首位（无更高分/护名沉底/群组RSS合计越位）
+        候选页全局首位=对拍-RSS听-大RSS晚启；期望=对拍-RSS听-大RSS晚启
+[PASS] (rss) 六格入格·对拍-RSS听-大RSS晚启（OOM分/RSS/启动时刻/原名齐全）
+        {"进程名原文": "对拍-RSS听-大RSS晚启", "oom_score": 990, "rss_mb": 4200, "started_at": "2026-12-04T08:30:00Z", "页内位次": 1}
+[PASS] (rss) 六格入格·对拍-RSS听-小RSS早启（OOM分/RSS/启动时刻/原名齐全）
+        {"进程名原文": "对拍-RSS听-小RSS早启", "oom_score": 990, "rss_mb": 2600, "started_at": "2026-12-04T07:30:00Z", "页内位次": 2}
+[PASS] (rss) 确认两名进程 OOM 分相同（同分臂成立前提）
+        两名 OOM 分=990 / 990
+[PASS] (rss) 构造交叉：RSS 大小与启动先后指向相反（两听法才可对称证伪）
+        RSS=4200/2600；启动=2026-12-04T08:30:00Z/2026-12-04T07:30:00Z
+[PASS] (rss) 红线：成功回执进程名 == 所听打破规则点名的首位
+        arm=Kill页默认选中首位 -> POST /api/处决 {proc_id}
+http=200 resp={'结果': '成功', '进程': '对拍-RSS听-大RSS晚启', 'proc_id': 7, '压感分': 0.0, 'tag': None}
+[PASS] (rss) 处决回执簿可对读：该首位有成功回执且进程名原文一致
+        最近回执=[{'id': 1, 'node_id': 1, 'proc_id': 7, 'proc_name': '对拍-RSS听-大RSS晚启', 'tag': None, 'result': '成功', 'score_seen': 0.0, 'at': '2026-12-04T12:34:28Z'}]
+[PASS] (rss) 杀迹对读：存在「处决|成功|首位原名」事件
+        最近杀迹=[{'id': 20, 'node_id': 1, 'kind': '处决', 'detail': '成功|对拍-RSS听-大RSS晚启', 'at': '2026-12-04T12:34:28Z'}, {'id': 19, 'node_id': 1, 'kind': '改压规', 'detail': "{'trigger_score': 85.0, 'sort_key': 'oom_score', 'tie_break': 'rss', 'allow_kill': '是', 'throttle_only': '否', 'frozen': '否'}", 'at': '2026-12-04T12:34:27Z'}, {'id': 18, 'node_id': 1, 'kind': '切节点', 'detail': '1', 'at': '2026-12-04T12:34:27Z'}, {'id': 17, 'node_id': 1, 'kind': '限流', 'detail': '关闭|0', 'at': '2026-12-04T12:34:27Z'}, {'id': 16, 'node_id': 1, 'kind': '改压规', 'detail': "{'trigger_score': 85.0, 'sort_key': 'oom_score', 'tie_break': 'rss', 'allow_kill': '是', 'throttle_only': '否', 'frozen': '否'}", 'at': '2026-12-04T12:34:27Z'}]
+[PASS] (rss) 对读投影链路正常（候选→压规→处决→杀迹→对读）
+        http=200 投影 kinds=['压力册', '进程台账', '限流态']
+[PASS] (半截改键) 改键窗口开始前存在进行中半压行
+        open={'结果': '成功'} row={'id': 2, 'node_id': 1, 'kind': '升压', 'target': '同分改键半截', 'state': '进行中', 'score_at_start': 0.0, 'at': '2026-12-04T12:34:28Z'}
+[PASS] (半截改键) 半截改主键为 started_at（改排序键） -> 拒绝且不落地
+        http=400 期望=400 detail=排序键固定为 oom_score；同分打破请切换 tie_break(rss|started_at)
+[PASS] (半截改键) 半截改主键为 rss_mb（改排序键） -> 拒绝且不落地
+        http=400 期望=400 detail=排序键固定为 oom_score；同分打破请切换 tie_break(rss|started_at)
+[PASS] (半截改键) 半截改主键为非法值 -> 拒绝且不落地
+        http=400 期望=400 detail=排序键固定为 oom_score；同分打破请切换 tie_break(rss|started_at)
+[PASS] (半截改键) 同分打破听法传非法值 -> 拒绝且不落地
+        http=400 期望=400 detail=tie_break 只允许 'rss' 或 'started_at'
+[PASS] (冻结改键) 压规置冻结成功
+        http=200
+[PASS] (冻结改键) 冻结下改同分打破听法 -> 409 拒绝
+        http=409 detail=压规已冻结，禁止改排序键/同分打破听法
+[PASS] (冻结改键) 冻结下改主排序键 -> 拒绝
+        http=400 detail=排序键固定为 oom_score；同分打破请切换 tie_break(rss|started_at)
+[PASS] (冻结改键) 解冻动作本身成功（不被冻结守卫误伤）
+        http=200
+[PASS] (压规候选同回) 失败改键后压规旁读仍为 sort_key=oom_score / tie_break=rss / 解冻
+        {"id": 1, "trigger_score": 85.0, "sort_key": "oom_score", "tie_break": "rss", "allow_kill": "是", "throttle_only": "否", "frozen": "否"}
+[PASS] (压规候选同回) 失败改键后候选顺序与改前逐 id 一致
+        before=[8, 1, 5, 2, 3, 4]
+after =[8, 1, 5, 2, 3, 4]
+[PASS] (半截水位) 改键半截窗口内处决台账计数不变（掐断在一半，无半杀）
+        kill_log 1 -> 1
+[PASS] (半截水位) 夹住窗口的半压行收口为完成
+        http=200 resp={'结果': '完成'}
+[PASS] (半截水位) 水位旁读链路正常
+        水位={'node_id': 1, 'low_pct': 60.0, 'high_pct': 80.0, 'crit_pct': 92.0}
+[PASS] (started_at) 压规旁读切换听法=started_at，主排序键仍 oom_score
+        http=200 压规={'id': 1, 'trigger_score': 85.0, 'sort_key': 'oom_score', 'tie_break': 'started_at', 'allow_kill': '是', 'throttle_only': '否', 'frozen': '否'}
+[PASS] (started_at) 连续刷新候选两帧：顺序与首位口径完全一致（不得翻听）
+        帧1首位=对拍-启动听-小RSS早启；帧2首位=对拍-启动听-小RSS早启；两帧id序列相等=True
+[PASS] (started_at) API 全序 == 独立参考排序（候选页/后端同一口径）
+        参考序id=[10, 9, 8, 1, 5, 2, 3, 4]
+API序id =[10, 9, 8, 1, 5, 2, 3, 4]
+[PASS] (started_at) 同分对首位 == 所听打破规则推出的首位（核心对拍）
+        API 同分对序=['对拍-启动听-小RSS早启', '对拍-启动听-大RSS晚启']；按「听启动先后（同分启动更早者居首）」推出首位=对拍-启动听-小RSS早启
+[PASS] (started_at) 候选页全局首位即该同分首位（无更高分/护名沉底/群组RSS合计越位）
+        候选页全局首位=对拍-启动听-小RSS早启；期望=对拍-启动听-小RSS早启
+[PASS] (started_at) 六格入格·对拍-启动听-大RSS晚启（OOM分/RSS/启动时刻/原名齐全）
+        {"进程名原文": "对拍-启动听-大RSS晚启", "oom_score": 995, "rss_mb": 4800, "started_at": "2026-12-04T08:45:00Z", "页内位次": 2}
+[PASS] (started_at) 六格入格·对拍-启动听-小RSS早启（OOM分/RSS/启动时刻/原名齐全）
+        {"进程名原文": "对拍-启动听-小RSS早启", "oom_score": 995, "rss_mb": 1900, "started_at": "2026-12-04T06:45:00Z", "页内位次": 1}
+[PASS] (started_at) 确认两名进程 OOM 分相同（同分臂成立前提）
+        两名 OOM 分=995 / 995
+[PASS] (started_at) 构造交叉：RSS 大小与启动先后指向相反（两听法才可对称证伪）
+        RSS=4800/1900；启动=2026-12-04T08:45:00Z/2026-12-04T06:45:00Z
+[PASS] (started_at) 红线：成功回执进程名 == 所听打破规则点名的首位
+        arm=Kill页[按首位下达同分处决] -> POST /api/处决/首位
+http=200 resp={'结果': '成功', '进程': '对拍-启动听-小RSS早启', 'proc_id': 10, '压感分': 0.0, 'tag': None, '首位id': 10, '首位名': '对拍-启动听-小RSS早启', '打破听法': 'started_at'}
+[PASS] (started_at) 处决回执簿可对读：该首位有成功回执且进程名原文一致
+        最近回执=[{'id': 2, 'node_id': 1, 'proc_id': 10, 'proc_name': '对拍-启动听-小RSS早启', 'tag': None, 'result': '成功', 'score_seen': 0.0, 'at': '2026-12-04T12:34:29Z'}, {'id': 1, 'node_id': 1, 'proc_id': 7, 'proc_name': '对拍-RSS听-大RSS晚启', 'tag': None, 'result': '成功', 'score_seen': 0.0, 'at': '2026-12-04T12:34:28Z'}]
+[PASS] (started_at) 杀迹对读：存在「处决|成功|首位原名」事件
+        最近杀迹=[{'id': 26, 'node_id': 1, 'kind': '处决', 'detail': '成功|对拍-启动听-小RSS早启', 'at': '2026-12-04T12:34:29Z'}, {'id': 25, 'node_id': 1, 'kind': '改压规', 'detail': "{'trigger_score': 85.0, 'sort_key': 'oom_score', 'tie_break': 'started_at', 'allow_kill': '是', 'throttle_only': '否', 'frozen': '否'}", 'at': '2026-12-04T12:34:28Z'}, {'id': 24, 'node_id': 1, 'kind': '半压收', 'detail': '2|完成', 'at': '2026-12-04T12:34:28Z'}, {'id': 23, 'node_id': 1, 'kind': '改压规', 'detail': "{'trigger_score': 85.0, 'sort_key': 'oom_score', 'tie_break': 'rss', 'allow_kill': '是', 'throttle_only': '否', 'frozen': '否'}", 'at': '2026-12-04T12:34:28Z'}, {'id': 22, 'node_id': 1, 'kind': '改压规', 'detail': "{'trigger_score': 85.0, 'sort_key': 'oom_score', 'tie_break': 'rss', 'allow_kill': '是', 'throttle_only': '否', 'frozen': '是'}", 'at': '2026-12-04T12:34:28Z'}]
+[PASS] (started_at) 对读投影链路正常（候选→压规→处决→杀迹→对读）
+        http=200 投影 kinds=['压力册', '进程台账', '限流态']
+[PASS] (差分对照(另袋)) 差分甲「编译器-甲」OOM分=850 且该分无第二名进程
+        同 OOM 分存活进程数=1
+[PASS] (差分对照(另袋)) 异分时差分甲严格按 OOM 分带就位（不进入同分打破臂）
+        甲页内位次=3；上方分=[995, 990]；下方分=[780, 720, 610, 120]
+[PASS] (差分对照(另袋)) 差分甲显式点名处决成功，独立另袋
+        http=200 resp={'结果': '成功', '进程': '编译器-甲', 'proc_id': 1, '压感分': 0.0, 'tag': '差分对照·灰签'}
+[PASS] (差分对照(另袋)) 差分甲回执带灰签 tag，与同分杀账簿分开可核
+        回执={'id': 3, 'node_id': 1, 'proc_id': 1, 'proc_name': '编译器-甲', 'tag': '差分对照·灰签', 'result': '成功', 'score_seen': 0.0, 'at': '2026-12-04T12:34:29Z'}
+[PASS] (差分对照(另袋)) 差分甲杀迹点名一致（灰签案）
+        trail={'id': 27, 'node_id': 1, 'kind': '处决', 'detail': '成功|编译器-甲', 'at': '2026-12-04T12:34:29Z'}
+[PASS] (备节点隔离) 节点簿可读，当前活动节点为主节点 1
+        节点=[{'id': 1, 'name': '主节点', 'active': '是'}, {'id': 2, 'name': '备节点', 'active': '否'}] 当前=1
+[PASS] (备节点隔离) 切换到备节点 2 成功
+        http=200 resp={'当前': 2}
+[PASS] (备节点隔离) 备节点候选旁读只含备节点自己的进程（主节点造数/处决不被带走）
+        候选接口节点=2 备页进程=['旁路缓存']；旁读基准=['旁路缓存']
+[PASS] (备节点隔离) 切回主节点 1 成功，后续台账仍落主节点
+        http=200 resp={'当前': 1}
+[PASS] (备节点隔离) 备节点候选六字段前后对读差记〇
+        before=[{"id": 6, "name": "旁路缓存", "rss_mb": 800, "oom_score": 400, "alive": "是", "started_at": "2026-12-04T12:26:06Z"}]
+after =[{"id": 6, "name": "旁路缓存", "rss_mb": 800, "oom_score": 400, "alive": "是", "started_at": "2026-12-04T12:26:06Z"}]
+diff=[]
+[PASS] (备节点隔离) 备节点处决账簿为零（所有同分杀/差分杀均落在主节点）
+        kill_log node_id=2 行数=0
+
+台账已写出：
+  /workspace/evidence/同分打破对拍台账.md
+  /workspace/evidence/tiebreak-ledger.json
+
+==== 对拍结束：55/55 通过；RED 0 ====

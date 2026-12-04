@@ -77,6 +77,7 @@ def init_schema(conn: sqlite3.Connection) -> None:
           id INTEGER PRIMARY KEY CHECK (id = 1),
           trigger_score REAL NOT NULL,
           sort_key TEXT NOT NULL,
+          tie_break TEXT NOT NULL DEFAULT 'rss',
           allow_kill TEXT NOT NULL DEFAULT '是',
           throttle_only TEXT NOT NULL DEFAULT '否',
           frozen TEXT NOT NULL DEFAULT '否'
@@ -92,6 +93,7 @@ def init_schema(conn: sqlite3.Connection) -> None:
           node_id INTEGER NOT NULL,
           proc_id INTEGER,
           proc_name TEXT NOT NULL,
+          tag TEXT,
           result TEXT NOT NULL,
           score_seen REAL NOT NULL,
           at TEXT NOT NULL
@@ -128,3 +130,19 @@ def init_schema(conn: sqlite3.Connection) -> None:
         );
         """
     )
+    # 轻量迁移：本拍把“同分打破听法”独立成轴（rules.tie_break），
+    # 处决回执增加灰签（kill_log.tag，用于异分对照另袋）。
+    rule_cols = {r["name"] for r in conn.execute("PRAGMA table_info(rules)").fetchall()}
+    if "tie_break" not in rule_cols:
+        conn.execute("ALTER TABLE rules ADD COLUMN tie_break TEXT NOT NULL DEFAULT 'rss'")
+        # 旧库曾把 sort_key=started_at/rss_mb 当主键；主键口径收回到 oom_score，
+        # 旧的同分倾向平移到 tie_break，保证历史数据排序行为可续。
+        conn.execute(
+            "UPDATE rules SET tie_break = CASE sort_key "
+            "WHEN 'started_at' THEN 'started_at' WHEN 'rss_mb' THEN 'rss' "
+            "ELSE tie_break END WHERE id = 1"
+        )
+        conn.execute("UPDATE rules SET sort_key = 'oom_score' WHERE id = 1")
+    log_cols = {r["name"] for r in conn.execute("PRAGMA table_info(kill_log)").fetchall()}
+    if "tag" not in log_cols:
+        conn.execute("ALTER TABLE kill_log ADD COLUMN tag TEXT")

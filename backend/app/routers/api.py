@@ -14,6 +14,11 @@ class PressureBumpIn(BaseModel):
 
 class KillIn(BaseModel):
     proc_id: int
+    tag: str | None = None
+
+
+class KillFirstIn(BaseModel):
+    tag: str | None = None
 
 
 class ThrottleIn(BaseModel):
@@ -46,6 +51,7 @@ class WatermarkIn(BaseModel):
 class RulesIn(BaseModel):
     trigger_score: float | None = None
     sort_key: str | None = None
+    tie_break: str | None = None
     allow_kill: str | None = None
     throttle_only: str | None = None
     frozen: str | None = None
@@ -127,41 +133,28 @@ def kill_list():
 def do_kill(body: KillIn):
     with db() as conn:
         nid = om.active_node_id(conn)
-        rules = om.get_rules(conn)
-        th = om.get_throttle(conn, nid)
-        p = om.get_pressure(conn, nid)
-        score = float(p.get("score") or 0)
-        proc = conn.execute(
-            "SELECT * FROM procs WHERE id=? AND node_id=?", (body.proc_id, nid)
-        ).fetchone()
-        if not proc:
+        try:
+            return om.execute_kill(conn, nid, body.proc_id, (body.tag or "").strip())
+        except LookupError:
             raise HTTPException(404, "进程不存在")
-        name = proc["name"]
-        result = "成功"
-        if rules.get("frozen") == "是":
-            result = "失败:压规已冻结"
-        elif rules.get("allow_kill") != "是" or rules.get("throttle_only") == "是":
-            result = "失败:仅限流禁处决"
-        elif th.get("mode") == "开启" and rules.get("throttle_only") == "是":
-            result = "失败:限流档禁处决"
-        elif proc["alive"] != "是":
-            result = "失败:已死"
-        elif int(proc["id"]) in om.protected_ids(conn, nid):
-            result = "失败:受护"
-        else:
-            conn.execute(
-                "UPDATE procs SET alive='否' WHERE id=?", (body.proc_id,)
-            )
-            # free some pressure
-            om.bump_pressure(conn, nid, -int(proc["rss_mb"]))
-            score = float(om.get_pressure(conn, nid).get("score") or 0)
-        conn.execute(
-            "INSERT INTO kill_log(node_id, proc_id, proc_name, result, score_seen, at) VALUES (?,?,?,?,?,?)",
-            (nid, body.proc_id, name, result, score, now()),
-        )
-        om.add_event(conn, nid, "处决", f"{result}|{name}")
-        om.refresh_verify(conn, nid)
-        return {"结果": result, "进程": name, "压感分": score}
+
+
+@router.post("/处决/首位")
+def kill_first(body: KillFirstIn):
+    """处决页“按首位下达”：服务端用候选同一条排序口径解析首位并直接点名处决。"""
+    with db() as conn:
+        nid = om.active_node_id(conn)
+        top = om.first_killable(om.list_candidates(conn, nid))
+        if not top:
+            raise HTTPException(409, "当前没有可处决的首位候选")
+        try:
+            out = om.execute_kill(conn, nid, int(top["id"]), (body.tag or "").strip())
+        except LookupError:
+            raise HTTPException(404, "首位进程不存在")
+        out["首位id"] = int(top["id"])
+        out["首位名"] = top["name"]
+        out["打破听法"] = om.tie_break_mode(om.get_rules(conn))
+        return out
 
 
 @router.get("/限流")
@@ -307,16 +300,33 @@ def rules_get():
 def rules_set(body: RulesIn):
     with db() as conn:
         cur = om.get_rules(conn)
+        cur_tie = om.tie_break_mode(cur)
+        # 本拍契约：主排序键固定 oom_score，旁读与候选同回；
+        # 任何把主键改走的“半截改键”写入一律 400，且先校验后写库，不产生部分更新。
+        if body.sort_key is not None and body.sort_key != om.PRIMARY_SORT_KEY:
+            raise HTTPException(
+                400,
+                f"排序键固定为 {om.PRIMARY_SORT_KEY}；同分打破请切换 tie_break(rss|started_at)",
+            )
+        if body.tie_break is not None and body.tie_break not in om.TIE_BREAKS:
+            raise HTTPException(400, "tie_break 只允许 'rss' 或 'started_at'")
+        next_tie = body.tie_break if body.tie_break is not None else cur_tie
+        next_sort = body.sort_key if body.sort_key is not None else cur["sort_key"]
+        # 冻结下禁止改键（主键或同分打破听法都不行）；解冻本身不受限。
+        if cur.get("frozen") == "是" and (next_sort != cur["sort_key"] or next_tie != cur_tie):
+            raise HTTPException(409, "压规已冻结，禁止改排序键/同分打破听法")
         fields = {
             "trigger_score": body.trigger_score if body.trigger_score is not None else cur["trigger_score"],
-            "sort_key": body.sort_key if body.sort_key is not None else cur["sort_key"],
+            "sort_key": next_sort,
+            "tie_break": next_tie,
             "allow_kill": body.allow_kill if body.allow_kill is not None else cur["allow_kill"],
             "throttle_only": body.throttle_only if body.throttle_only is not None else cur["throttle_only"],
             "frozen": body.frozen if body.frozen is not None else cur["frozen"],
         }
         conn.execute(
-            "UPDATE rules SET trigger_score=?, sort_key=?, allow_kill=?, throttle_only=?, frozen=? WHERE id=1",
-            (fields["trigger_score"], fields["sort_key"], fields["allow_kill"], fields["throttle_only"], fields["frozen"]),
+            "UPDATE rules SET trigger_score=?, sort_key=?, tie_break=?, allow_kill=?, throttle_only=?, frozen=? WHERE id=1",
+            (fields["trigger_score"], fields["sort_key"], fields["tie_break"],
+             fields["allow_kill"], fields["throttle_only"], fields["frozen"]),
         )
         om.add_event(conn, om.active_node_id(conn), "改压规", str(fields))
         return {"压规": om.get_rules(conn)}
